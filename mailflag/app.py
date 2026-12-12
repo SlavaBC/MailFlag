@@ -47,6 +47,7 @@ from .sound import (
 )
 from .core.session import reconnect_is_live
 from .core.sender import format_message_sender
+from .core.recipient import format_message_recipient
 from .ipc import ControlServer
 from .settings_service import SettingsService, otp_timeout
 from .core.status import ConnectionStatus, stale_connected_accounts
@@ -921,6 +922,7 @@ def process_live_message(
     subject = msg.subject or "(no subject)"
     sender = format_message_sender(msg)
     sender_email = msg.from_ or "(unknown sender)"
+    recipient = format_message_recipient(msg)
 
     body = extract_human_text(msg.text, msg.html)
 
@@ -936,6 +938,7 @@ def process_live_message(
     print("-" * 60)
     print(f"[{email}/{folder}] LIVE NEW MAIL")
     print("From:", sender)
+    print("To:", recipient)
     print("Subject:", subject)
     print("UID:", uid)
 
@@ -944,6 +947,7 @@ def process_live_message(
         payload = (
             code,
             sender_email,
+            recipient,
             subject,
             uid,
             uidvalidity,
@@ -964,6 +968,7 @@ def process_live_message(
         print("MailFlag: ordinary mail")
         payload = (
             sender,
+            recipient,
             subject,
             extract_preview(msg.text, msg.html),
             uid,
@@ -1055,7 +1060,8 @@ class MailFlagPopup:
         self.timeout_id = None
         self.current_pending_context = None
 
-    def show(self, code, sender, subject, uid, uidvalidity, email, password,
+    def show(self, code, sender, recipient, subject, uid, uidvalidity,
+             email, password,
              folder=IMAP_FOLDER):
         self.current_pending_context = (email, folder, int(uidvalidity), int(uid))
 
@@ -1085,7 +1091,7 @@ class MailFlagPopup:
         window.set_skip_pager_hint(True)
         # The popup must accept pointer interaction so the code can be clicked.
         window.set_accept_focus(True)
-        window.set_default_size(540, 250)
+        window.set_default_size(540, 295)
 
 
         outer = Gtk.Box(
@@ -1130,6 +1136,14 @@ class MailFlagPopup:
         scale_popup_label(sender_label)
         sender_label.set_ellipsize(Pango.EllipsizeMode.END)
         outer.pack_start(sender_label, False, False, 0)
+
+        recipient_label = Gtk.Label()
+        recipient_label.set_markup(
+            "<b>To:</b> " + GLib.markup_escape_text(recipient)
+        )
+        recipient_label.set_xalign(0.0)
+        compact_label(recipient_label)
+        outer.pack_start(recipient_label, False, False, 0)
 
         subject_label = Gtk.Label()
         subject_label.set_markup(
@@ -1243,6 +1257,7 @@ class RegularMailPopup:
     def show(
         self,
         sender,
+        recipient,
         subject,
         preview,
         uid,
@@ -1267,7 +1282,7 @@ class RegularMailPopup:
         window.set_skip_taskbar_hint(True)
         window.set_skip_pager_hint(True)
         window.set_accept_focus(True)
-        window.set_default_size(520, 340)
+        window.set_default_size(520, 385)
 
         outer = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
@@ -1307,6 +1322,14 @@ class RegularMailPopup:
         compact_label(sender_label)
         sender_label.set_ellipsize(Pango.EllipsizeMode.END)
         card_box.pack_start(sender_label, False, False, 0)
+
+        recipient_label = Gtk.Label()
+        recipient_label.set_markup(
+            "<b>To:</b> " + GLib.markup_escape_text(recipient)
+        )
+        recipient_label.set_xalign(0.0)
+        compact_label(recipient_label)
+        card_box.pack_start(recipient_label, False, False, 0)
 
         subject_label = Gtk.Label()
         subject_label.set_markup(
@@ -1984,6 +2007,7 @@ class PendingReview:
                         subject = msg.subject or "(no subject)"
                         sender = format_message_sender(msg)
                         sender_email = msg.from_ or "(unknown sender)"
+                        recipient = format_message_recipient(msg)
                         reference = _message_reference(msg, sender, subject)
                         save_message_reference(
                             email, uidvalidity, msg.uid, reference, folder
@@ -2000,6 +2024,7 @@ class PendingReview:
                                 "uidvalidity": uidvalidity,
                                 "uid": int(msg.uid),
                                 "sender": sender_email if code else sender,
+                                "recipient": recipient,
                                 "subject": subject,
                                 "preview": extract_preview(msg.text, msg.html),
                                 "code": code,
@@ -2120,7 +2145,7 @@ class PendingReview:
         window.set_skip_taskbar_hint(True)
         window.set_skip_pager_hint(True)
         window.set_accept_focus(True)
-        window.set_default_size(540, 270)
+        window.set_default_size(540, 315)
 
         outer = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
@@ -2163,6 +2188,15 @@ class PendingReview:
         scale_popup_label(sender)
         outer.pack_start(sender, False, False, 0)
 
+        recipient = Gtk.Label()
+        recipient.set_markup(
+            "<b>To:</b> " +
+            GLib.markup_escape_text(item["recipient"])
+        )
+        recipient.set_xalign(0.0)
+        compact_label(recipient)
+        outer.pack_start(recipient, False, False, 0)
+
         subject = Gtk.Label()
         subject.set_markup(
             "<b>Subject:</b> " +
@@ -2187,7 +2221,7 @@ class PendingReview:
         window.set_skip_taskbar_hint(True)
         window.set_skip_pager_hint(True)
         window.set_accept_focus(True)
-        window.set_default_size(520, 360)
+        window.set_default_size(520, 405)
 
         outer = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
@@ -2215,6 +2249,15 @@ class PendingReview:
         sender.set_xalign(0.0)
         compact_label(sender)
         outer.pack_start(sender, False, False, 0)
+
+        recipient = Gtk.Label()
+        recipient.set_markup(
+            "<b>To:</b> " +
+            GLib.markup_escape_text(item["recipient"])
+        )
+        recipient.set_xalign(0.0)
+        compact_label(recipient)
+        outer.pack_start(recipient, False, False, 0)
 
         subject = Gtk.Label()
         subject.set_markup(

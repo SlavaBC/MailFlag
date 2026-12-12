@@ -29,7 +29,7 @@ def mailflag_processes(proc_root=Path("/proc")):
             found.append((pid, int(uid), arguments))
         except (FileNotFoundError, PermissionError, StopIteration, IndexError, ValueError):
             continue
-    return found
+    return sorted(found, key=lambda item: item[0])
 
 
 def _home_for_uid(uid):
