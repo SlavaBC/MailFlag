@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0-beta1
+
+- Show the message recipient in live and pending regular-mail and OTP popups.
+- Decode names and multiple addresses from To while keeping email addresses
+  visible, with Delivered-To and X-Original-To fallbacks.
+- Show Recipient unavailable when the message contains no usable recipient
+  metadata instead of substituting the configured mailbox address.
+- Add synthetic recipient, alias, MIME, fallback and pending regressions.
+
 ## 0.15.1-beta1
 
 - Refresh IMAP capabilities after successful authentication before requiring
