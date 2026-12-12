@@ -422,6 +422,88 @@ class StateAndUI(unittest.TestCase):
         self.assertEqual(args[-1], 'Amazon')
         self.assertEqual(args[2][-1], 'Amazon')
 
+    def test_live_popups_receive_recipient_from_message_headers(self):
+        ordinary = SimpleNamespace(
+            uid='31', from_='sender@example.test', subject='Ordinary notice',
+            text='A normal message.', html='',
+            obj={
+                'From': 'Sender <sender@example.test>',
+                'To': 'orders-alias@example.test',
+                'Message-ID': '<ordinary-recipient@test>',
+            },
+            date=None,
+        )
+        otp = SimpleNamespace(
+            uid='32', from_='security@example.test',
+            subject='Your verification code', text='Use code 482913 to sign in.',
+            html='',
+            obj={
+                'From': 'Security <security@example.test>',
+                'To': 'login-alias@example.test',
+                'Message-ID': '<otp-recipient@test>',
+            },
+            date=None,
+        )
+        with patch.object(app.GLib, 'idle_add') as idle:
+            self.assertTrue(app.process_live_message(
+                ordinary, 'a', 8, 'secret', 'INBOX'
+            ))
+            regular_payload = idle.call_args.args[2]
+            self.assertEqual(idle.call_args.args[1], 'regular')
+            self.assertEqual(regular_payload[1], 'orders-alias@example.test')
+            idle.reset_mock()
+            self.assertTrue(app.process_live_message(
+                otp, 'a', 8, 'secret', 'INBOX'
+            ))
+            otp_payload = idle.call_args.args[2]
+            self.assertEqual(idle.call_args.args[1], 'otp')
+            self.assertEqual(otp_payload[2], 'login-alias@example.test')
+
+    def test_pending_loader_keeps_recipient_for_regular_and_otp_views(self):
+        normal = SimpleNamespace(
+            uid='42', from_='sender@example.test', subject='Notice',
+            text='Normal body.', html='',
+            obj={'To': 'pending-alias@example.test',
+                 'Message-ID': '<pending-normal@test>'},
+            date=None,
+        )
+        otp = SimpleNamespace(
+            uid='43', from_='security@example.test',
+            subject='Verification code', text='Use code 7351 to sign in.',
+            html='',
+            obj={'To': 'pending-alias@example.test',
+                 'Message-ID': '<pending-otp@test>'},
+            date=None,
+        )
+        box = Mock()
+        box.login.return_value = box
+        box.__enter__ = Mock(return_value=box)
+        box.__exit__ = Mock(return_value=False)
+        box.folder.status.return_value = {'UIDVALIDITY': 8}
+        box.fetch.return_value = [normal, otp]
+        review = app.PendingReview()
+        with patch.object(app, 'APP_ACCOUNTS', {'a': 'secret'}), \
+             patch.object(app, '_provider_for',
+                          return_value=SimpleNamespace(imap_host='imap.test')), \
+             patch.object(app, '_mailbox_factory_for',
+                          return_value=lambda _host: box), \
+             patch.object(app, '_username_for', return_value='login'), \
+             patch.object(app, 'load_mail_state',
+                          return_value={'uidvalidity': 8}), \
+             patch.object(app, 'save_message_reference'), \
+             patch.object(app.GLib, 'idle_add') as idle:
+            review._load_messages([
+                ('a', 'INBOX', 42), ('a', 'INBOX', 43),
+            ])
+        loaded = idle.call_args.args[1]
+        self.assertEqual(len(loaded), 2)
+        self.assertFalse(loaded[0]['code'])
+        self.assertEqual(loaded[1]['code'], '7351')
+        self.assertEqual(
+            [item['recipient'] for item in loaded],
+            ['pending-alias@example.test', 'pending-alias@example.test'],
+        )
+
     def test_reconnect_boundaries(self):
         self.assertTrue(reconnect_is_live(15))
         self.assertTrue(reconnect_is_live(90))
